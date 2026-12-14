@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>多图分享真机测试</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #F3F4F6; color: #1F2329; padding: 14px; max-width: 560px; margin: 0 auto;
+    }
+    h1 { font-size: 20px; margin-bottom: 6px; }
+    .sub { color: #6B7280; font-size: 13px; line-height: 1.6; margin-bottom: 12px; }
+    .card { background: #fff; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+    .status { font-size: 13px; color: #374151; line-height: 1.6; }
+    .status.ok { color: #15803D; }
+    .status.err { color: #DC2626; }
+    .thumbs { display: flex; gap: 8px; margin-top: 8px; }
+    .thumbs img { width: 30%; border-radius: 6px; border: 1px solid #E5E7EB; display: block; }
+    button {
+      width: 100%; border: none; border-radius: 10px; padding: 13px 14px;
+      font-size: 15px; font-weight: 600; margin-bottom: 10px; cursor: pointer;
+      background: #F97316; color: #fff;
+    }
+    button.secondary { background: #fff; color: #374151; border: 1px solid #D1D5DB; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .hint { font-size: 12px; color: #6B7280; line-height: 1.7; }
+    .hint b { color: #1F2329; }
+    .log { font-size: 11px; color: #6B7280; white-space: pre-wrap; word-break: break-all; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h1>多图分享真机测试</h1>
+  <p class="sub">请用手机系统浏览器（Chrome / Safari）打开本页，不要用微信内置浏览器。<br>按钮会调起系统分享面板，请选择「微信」→ 测试群，观察群里实际收到什么。</p>
+
+  <div class="card">
+    <div class="status" id="support">正在加载图片并检测 Web Share 支持…</div>
+    <div class="thumbs">
+      <img src="../detail-4x3.png" alt="详情图">
+      <img src="../photo1.png" alt="原图1">
+      <img src="../photo2.png" alt="原图2">
+    </div>
+  </div>
+
+  <div class="card">
+    <button id="btnMulti" disabled>① 分享 3 张图片（详情图 + 原图×2）</button>
+    <button id="btnMultiText" disabled>② 分享 3 张图片 + 链接文字</button>
+    <button id="btnSingleText" class="secondary" disabled>③ 分享 1 张详情图 + 链接文字</button>
+    <button id="btnSingle" class="secondary" disabled>④ 分享 1 张详情图（基线）</button>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div class="card hint">
+    <b>发完后请记录（截图最好）：</b><br>
+    1. 微信群里实际收到几条消息？是图片、文字，还是都有？<br>
+    2. 3 张图片是逐张铺开、还是合并/折叠？顺序是什么？<br>
+    3. 「链接文字」有没有一起出现？是普通文字还是链接卡片？点得开吗？<br>
+    4. 点开图片能否放大、长按保存/转发？<br>
+    5. 手机型号 + 系统版本 + 微信版本。
+  </div>
+
+  <script>
+    (function () {
+      var logEl = document.getElementById('log')
+      var supportEl = document.getElementById('support')
+      var buttons = {
+        multi: document.getElementById('btnMulti'),
+        multiText: document.getElementById('btnMultiText'),
+        singleText: document.getElementById('btnSingleText'),
+        single: document.getElementById('btnSingle'),
+      }
+      var LINK = 'https://mige43688.github.io/jipei-share-test/v2/'
+      var files = {}
+      var supported = false
+
+      function log(msg) {
+        logEl.textContent += (logEl.textContent ? '\n' : '') + msg
+      }
+      function setErr(msg) {
+        supportEl.className = 'status err'
+        supportEl.textContent = msg
+      }
+      function setOk(msg) {
+        supportEl.className = 'status ok'
+        supportEl.textContent = msg
+      }
+
+      async function loadFile(url, name) {
+        var res = await fetch(url, { cache: 'no-store' })
+        if (!res.ok) throw new Error(name + ' HTTP ' + res.status)
+        var blob = await res.blob()
+        return new File([blob], name, { type: blob.type || 'image/png' })
+      }
+
+      Promise.all([
+        loadFile('../detail-4x3.png', 'detail-4x3.png'),
+        loadFile('../photo1.png', 'photo1.png'),
+        loadFile('../photo2.png', 'photo2.png'),
+      ]).then(function (arr) {
+        files.detail = arr[0]; files.photo1 = arr[1]; files.photo2 = arr[2]
+        if (!navigator.share) {
+          setErr('当前浏览器没有 Web Share API（navigator.share 不存在）。请用系统 Chrome/Safari 打开本页。')
+          return
+        }
+        if (!navigator.canShare || !navigator.canShare({ files: [files.detail] })) {
+          setErr('当前浏览器不支持分享文件（navigator.canShare({files}) 为 false）。')
+          return
+        }
+        supported = true
+        setOk('图片已加载（3 张），当前浏览器支持分享文件，可以点按钮测试。')
+        Object.keys(buttons).forEach(function (k) { buttons[k].disabled = false })
+      }).catch(function (e) {
+        setErr('图片加载失败：' + (e && e.message ? e.message : e))
+      })
+
+      function doShare(payload, label) {
+        log('点击：' + label)
+        navigator.share(payload).then(function () {
+          log('系统返回：已发送/分享面板完成（具体以微信群里实际显示为准）')
+        }).catch(function (e) {
+          log('分享失败/取消：' + (e && e.name ? e.name + ' - ' : '') + (e && e.message ? e.message : e))
+        })
+      }
+
+      buttons.multi.addEventListener('click', function () {
+        if (!supported) return
+        doShare({
+          files: [files.detail, files.photo1, files.photo2],
+          title: '配送完成详情',
+        }, '3 张图片')
+      })
+      buttons.multiText.addEventListener('click', function () {
+        if (!supported) return
+        doShare({
+          files: [files.detail, files.photo1, files.photo2],
+          title: '配送完成详情',
+          text: LINK,
+        }, '3 张图片 + 链接文字')
+      })
+      buttons.singleText.addEventListener('click', function () {
+        if (!supported) return
+        doShare({
+          files: [files.detail],
+          title: '配送完成详情',
+          text: LINK,
+        }, '1 张详情图 + 链接文字')
+      })
+      buttons.single.addEventListener('click', function () {
+        if (!supported) return
+        doShare({
+          files: [files.detail],
+          title: '配送完成详情',
+        }, '1 张详情图')
+      })
+    })()
+  </script>
+</body>
+</html>
